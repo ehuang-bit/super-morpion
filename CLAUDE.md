@@ -64,11 +64,14 @@ src/ (React SPA)  ──fetch /api/game/*──▶  api/game.ts (Vercel) or netl
 ## Database
 
 - Tables: `rooms`, `elo_profiles`, `match_history`, `users`, `auth_sessions`, `matchmaking_queue`, `tournaments`.
-- The SQL files in `netlify/database/migrations/` only ran automatically on Netlify. On Vercel/Neon they are **not** applied automatically: run new SQL by hand on Neon. Only `tournaments` and one email index are created at runtime (`ensure…` in the handler).
+- The SQL files in `netlify/database/migrations/` only ran automatically on Netlify. On Vercel/Neon they are **not** applied automatically: run new SQL by hand on Neon. Created at runtime instead (`ensure…` in the handler): `tournaments`, an email index, and the per-mode rating columns (`ensureRatingSchema`). Prefer that pattern for new columns.
 - `elo_profiles.rd` / `volatility` are leftover Glicko-2 columns: still written, no longer used.
 
 ## Rating system (current)
 
 Classic Elo: `delta = round(K × (score − expected))`, `expected = 1 / (1 + 10^((opp − me)/400))`.
 K = 40 for games 0–9 (provisional), 32 for games 10–29, 24 after that. Start 300, floor 100.
-Two new players at 300 → ±20. Only 1v1 games count; 2v2 games are unrated; games where a player never moved are aborted (no change).
+Two new players at 300 → ±20.
+
+Every player has a **global Elo** (columns of `elo_profiles`; it sets the title/tier, leaderboard and chart) and one **Elo per time control** (`EloProfile.modes.unlimited|rapid|blitz`, stored in `elo_profiles.mode_ratings` JSONB). A rated game updates both, each with its own K. In a room, `RoomPlayer.modeElo` and `eloStakes` use the room's time-control Elo; `RoomPlayer.elo`/`tier` are global. `EloMatchDelta` top-level fields are global, `.mode` holds the time-control change. Matchmaking pairs by the time-control Elo.
+ Tiers: Novice <400, Apprenti 400, Tacticien 500 (average), Stratège 650, Maître 800 (very good), Grand Maître 950, Souverain 1100. Bot levels 1–10 use the same scale (250 → 1100). Only 1v1 games count; 2v2 games are unrated; games where a player never moved are aborted (no change).

@@ -204,9 +204,9 @@ export function PlayerCard({
                     backgroundColor: 'var(--bg-recessed)',
                     color: 'var(--text-primary)',
                   }}
-                  title={`Classement : ${player.elo} (${player.tier})`}
+                  title={`Elo de la cadence : ${player.modeElo ?? player.elo} · Elo global : ${player.elo} (${player.tier})`}
                 >
-                  {player.elo}
+                  {player.modeElo ?? player.elo}
                 </span>
               )}
               {isSelf && (

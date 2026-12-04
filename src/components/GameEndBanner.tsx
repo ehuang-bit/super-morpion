@@ -14,6 +14,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
+import { useI18n } from '../i18n';
 import { CHIP_SPRING } from '../utils/motion';
 
 export interface GameEndBannerProps {
@@ -47,6 +48,19 @@ export interface GameEndBannerProps {
 
 function formatDelta(delta: number): string {
   return delta > 0 ? `+${delta}` : `${delta}`;
+}
+
+/** Présente la variation de l'Elo de la cadence avec la même forme que le global. */
+function modeDelta(result: EloMatchDelta): EloMatchDelta {
+  if (!result.mode) return result;
+  return {
+    before: result.mode.before,
+    after: result.mode.after,
+    delta: result.mode.delta,
+    tier: result.tier,
+    provisional: result.mode.provisional,
+    rated: result.rated,
+  };
 }
 
 function RatingLine({
@@ -148,6 +162,7 @@ export function GameEndBanner({
   isSpectator = false,
   onOpenSouvenirCard,
 }: GameEndBannerProps) {
+  const { t } = useI18n();
   const [internalHidden, setInternalHidden] = useState(false);
   const [shared, setShared] = useState(false);
 
@@ -458,8 +473,16 @@ export function GameEndBanner({
           <div className="flex flex-col gap-1.5">
             {myResult && localSymbol ? (
               <>
+                {myResult.mode && (
+                  <RatingLine
+                    label={t(`elo.mode.${myResult.mode.timeControl}`)}
+                    result={modeDelta(myResult)}
+                    emphasize
+                    skipAnimation={skipRatingAnimation}
+                  />
+                )}
                 <RatingLine
-                  label="Ton classement"
+                  label={myResult.mode ? t('elo.global') : 'Ton classement'}
                   result={myResult}
                   emphasize
                   skipAnimation={skipRatingAnimation}
@@ -467,7 +490,7 @@ export function GameEndBanner({
                 {oppResult && oppSymbol && (
                   <RatingLine
                     label={players[oppSymbol]?.pseudo ?? 'Adversaire'}
-                    result={oppResult}
+                    result={oppResult.mode ? modeDelta(oppResult) : oppResult}
                     emphasize={false}
                     skipAnimation={skipRatingAnimation}
                   />

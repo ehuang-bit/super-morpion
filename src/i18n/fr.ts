@@ -61,6 +61,12 @@ export const FR = {
   'tc.rapid': 'Rapide · 3 min',
   'tc.blitz': 'Blitz · 1:30',
   'tc.moveLimitNote': 'Cadence · 25 s par coup dans tous les cas',
+  'elo.mode.unlimited': 'Elo Classique',
+  'elo.mode.rapid': 'Elo Rapide',
+  'elo.mode.blitz': 'Elo Blitz',
+  'elo.global': 'Elo global',
+  'elo.byMode': 'Elo par cadence',
+  'elo.titleHint': 'Le titre dépend de l’Elo global',
 
   // Elo Tiers
   'tier.Novice': 'Novice',

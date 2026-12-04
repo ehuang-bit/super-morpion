@@ -41,7 +41,7 @@ export const BOT_LEVELS: readonly BotLevelProfile[] = [
   {
     level: 1,
     label: 'Novice',
-    elo: 300,
+    elo: 250,
     style: 'Coups simples, découvre les renvois',
     maxDepth: 1,
     nodeBudget: 120,
@@ -54,7 +54,7 @@ export const BOT_LEVELS: readonly BotLevelProfile[] = [
   {
     level: 2,
     label: 'Apprenti',
-    elo: 500,
+    elo: 400,
     style: 'Voit les alignements évidents',
     maxDepth: 1,
     nodeBudget: 250,
@@ -67,7 +67,7 @@ export const BOT_LEVELS: readonly BotLevelProfile[] = [
   {
     level: 3,
     label: 'Initié',
-    elo: 680,
+    elo: 450,
     style: 'Bloque les menaces directes',
     maxDepth: 2,
     nodeBudget: 700,
@@ -80,7 +80,7 @@ export const BOT_LEVELS: readonly BotLevelProfile[] = [
   {
     level: 4,
     label: 'Tacticien',
-    elo: 850,
+    elo: 500,
     style: 'Évite les coups libres offerts',
     maxDepth: 2,
     nodeBudget: 1600,
@@ -93,7 +93,7 @@ export const BOT_LEVELS: readonly BotLevelProfile[] = [
   {
     level: 5,
     label: 'Confirmé',
-    elo: 1020,
+    elo: 575,
     style: 'Anticipe les captures locales',
     maxDepth: 3,
     nodeBudget: 3200,
@@ -106,7 +106,7 @@ export const BOT_LEVELS: readonly BotLevelProfile[] = [
   {
     level: 6,
     label: 'Stratège',
-    elo: 1200,
+    elo: 650,
     style: 'Contrôle le centre et les renvois',
     maxDepth: 3,
     nodeBudget: 6200,
@@ -119,7 +119,7 @@ export const BOT_LEVELS: readonly BotLevelProfile[] = [
   {
     level: 7,
     label: 'Expert',
-    elo: 1400,
+    elo: 725,
     style: 'Calcule les pièges sur 3 à 4 coups',
     maxDepth: 4,
     nodeBudget: 11000,
@@ -132,7 +132,7 @@ export const BOT_LEVELS: readonly BotLevelProfile[] = [
   {
     level: 8,
     label: 'Maître',
-    elo: 1600,
+    elo: 800,
     style: 'Domine la grille globale',
     maxDepth: 4,
     nodeBudget: 18500,
@@ -145,7 +145,7 @@ export const BOT_LEVELS: readonly BotLevelProfile[] = [
   {
     level: 9,
     label: 'Grand Maître',
-    elo: 1800,
+    elo: 950,
     style: 'Recherche profonde en finale',
     maxDepth: 5,
     nodeBudget: 30000,
@@ -158,7 +158,7 @@ export const BOT_LEVELS: readonly BotLevelProfile[] = [
   {
     level: 10,
     label: 'Souverain',
-    elo: 2000,
+    elo: 1100,
     style: 'Calcul maximal, zéro concession',
     maxDepth: 6,
     nodeBudget: 48000,

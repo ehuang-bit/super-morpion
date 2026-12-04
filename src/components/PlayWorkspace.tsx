@@ -718,6 +718,20 @@ export function PlayWorkspace({
                         {playerElo.profile.draws} {t('common.drawsShort')} ·{' '}
                         {playerElo.profile.losses} {t('common.lossesShort')}
                       </span>
+                      {playerElo.profile.modes && (
+                        <span
+                          className="block truncate font-mono text-[11px] tabular-nums"
+                          style={{ color: 'var(--text-secondary)' }}
+                          title={t('elo.titleHint')}
+                        >
+                          {(['unlimited', 'rapid', 'blitz'] as const)
+                            .map(
+                              (tc) =>
+                                `${translateTimeControl(tc).split(' · ')[0]} ${playerElo.profile.modes[tc].rating}`,
+                            )
+                            .join(' · ')}
+                        </span>
+                      )}
                     </span>
                     <ChevronRight
                       className="w-4 h-4 shrink-0"

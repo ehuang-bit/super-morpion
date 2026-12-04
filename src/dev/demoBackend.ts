@@ -165,8 +165,8 @@ function seedProfiles(): void {
   if (state.profiles.size > 0) return;
   const now = Date.now();
 
-  const deltas = [22, 18, -15, 16, 14, -13, 12, -12, 11, 0, 10, -10, 9, 8];
-  let rating = 1270;
+  const deltas = [20, 21, -19, 18, 22, -20, 19, -18, 17, 0, 16, -15, 15, 14];
+  let rating = 300;
   const matches: MatchHistoryItem[] = [];
   let wins = 0;
   let draws = 0;
@@ -195,6 +195,19 @@ function seedProfiles(): void {
   });
   state.matches = matches.reverse();
 
+  // Elo par cadence, reconstruit à partir des parties fictives
+  const modes = createDefaultEloProfile().modes;
+  for (const m of [...matches].reverse()) {
+    const mode = modes[m.timeControl];
+    mode.rating += m.eloDelta;
+    mode.gamesPlayed += 1;
+    if (m.result === 'win') mode.wins += 1;
+    else if (m.result === 'loss') mode.losses += 1;
+    else mode.draws += 1;
+    mode.peakRating = Math.max(mode.peakRating, mode.rating);
+    mode.lastPlayedAt = m.playedAt;
+  }
+
   state.profiles.set(HUMAN_PROFILE_KEY, {
     ...createDefaultEloProfile(),
     rating,
@@ -206,6 +219,7 @@ function seedProfiles(): void {
     peakRating: rating,
     streak: 2,
     lastPlayedAt: now - DAY_MS,
+    modes,
   });
   state.profiles.set(BOT_PROFILE_KEY, {
     ...createDefaultEloProfile(),
@@ -633,7 +647,7 @@ function leaderboardPayload(now: number, isAuthed: boolean): LeaderboardPayload 
   const sampleStreaks = [14, 9, 6, 0, 11, 4, 2, 0, 7, 3, 0, 5, 2, 0, 8, 3, 0, 2];
   const others = names.map((pseudo, index) => ({
     pseudo,
-    rating: 2040 - index * 43,
+    rating: 1150 - index * 42,
     rd: 60 + ((index * 13) % 50),
     gamesPlayed: 180 - index * 7,
     wins: 120 - index * 5,

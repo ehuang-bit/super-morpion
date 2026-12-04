@@ -144,15 +144,15 @@ describe('Elo', () => {
 
   it('gère les paliers', () => {
     expect(getEloTier(300).label).toBe('Novice');
-    expect(getEloTier(550).label).toBe('Apprenti');
-    expect(getEloTier(850).label).toBe('Tacticien');
-    expect(getEloTier(1150).label).toBe('Stratège');
-    expect(getEloTier(1450).label).toBe('Maître');
-    expect(getEloTier(1750).label).toBe('Grand Maître');
-    expect(getEloTier(2050).label).toBe('Souverain');
-    expect(getNextEloTier(300)).toMatchObject({ label: 'Apprenti', min: 500 });
-    expect(getNextEloTier(1750)).toMatchObject({ label: 'Souverain', min: 2000 });
-    expect(getNextEloTier(2000)).toBeNull();
+    expect(getEloTier(400).label).toBe('Apprenti');
+    expect(getEloTier(500).label).toBe('Tacticien');
+    expect(getEloTier(650).label).toBe('Stratège');
+    expect(getEloTier(800).label).toBe('Maître');
+    expect(getEloTier(950).label).toBe('Grand Maître');
+    expect(getEloTier(1100).label).toBe('Souverain');
+    expect(getNextEloTier(300)).toMatchObject({ label: 'Apprenti', min: 400 });
+    expect(getNextEloTier(1000)).toMatchObject({ label: 'Souverain', min: 1100 });
+    expect(getNextEloTier(1100)).toBeNull();
   });
 
   it('met à jour statistiques, séries et date de dernière partie', () => {
@@ -182,5 +182,13 @@ describe('Elo', () => {
     expect(legacy.lastPlayedAt).toBeNull();
     expect(legacy.peakRating).toBe(1311);
     expect(normalizeEloProfile({ rating: 20 }).rating).toBe(MIN_ELO);
+    // Profil d'avant l'Elo par cadence : chaque cadence démarre à 300
+    expect(legacy.modes.blitz).toMatchObject({ rating: 300, gamesPlayed: 0 });
+    const withModes = normalizeEloProfile({
+      rating: 500,
+      modes: { rapid: { rating: 455.4, gamesPlayed: 3 } },
+    } as never);
+    expect(withModes.modes.rapid).toMatchObject({ rating: 455, gamesPlayed: 3, peakRating: 455 });
+    expect(withModes.modes.unlimited.rating).toBe(300);
   });
 });

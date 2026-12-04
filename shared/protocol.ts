@@ -111,6 +111,10 @@ export interface RoomPlayer {
   /** Moins de 10 parties classées. */
   provisional: boolean;
   gamesPlayed: number;
+  /** Elo de la cadence du salon (Classique / Rapide / Blitz). `elo` est l'Elo global. */
+  modeElo: number;
+  modeGamesPlayed: number;
+  /** Palier, d'après l'Elo global. */
   tier: string;
 }
 

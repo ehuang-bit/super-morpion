@@ -1,5 +1,7 @@
 import {
+  applyOutcomeToModeRating,
   applyOutcomeToProfile,
+  createDefaultModeRating,
   calculateRatingUpdate,
   getEloStakes,
   getEloTier,
@@ -343,8 +345,10 @@ function buildStoredPlayer(params: {
   symbol: Player;
   seat?: TeamSeat;
   eloProfile: EloProfile;
+  timeControl: TimeControl;
   now: number;
 }): StoredPlayer {
+  const modeRating = params.eloProfile.modes?.[params.timeControl] ?? createDefaultModeRating();
   return {
     id: params.playerId,
     pseudo: sanitizePseudo(params.pseudo),
@@ -355,6 +359,8 @@ function buildStoredPlayer(params: {
     elo: params.eloProfile.rating,
     provisional: isProvisional(params.eloProfile.gamesPlayed),
     gamesPlayed: params.eloProfile.gamesPlayed,
+    modeElo: modeRating.rating,
+    modeGamesPlayed: modeRating.gamesPlayed,
     tier: getEloTier(params.eloProfile.rating).label,
     profileKey: params.profileKey,
     lastSeenAt: params.now,
@@ -445,6 +451,7 @@ export function createStoredRoom(params: {
     symbol: 'X',
     seat: mode === '2v2' ? 'A' : undefined,
     eloProfile: params.eloProfile,
+    timeControl: params.timeControl,
     now: params.now,
   });
 
@@ -532,6 +539,9 @@ export function toRoomSnapshot(room: StoredRoom, now: number): RoomSnapshot {
       elo: p.elo,
       provisional: isProvisional(p.gamesPlayed),
       gamesPlayed: p.gamesPlayed,
+      // Salons créés avant l'Elo par cadence : on retombe sur l'Elo global
+      modeElo: p.modeElo ?? p.elo,
+      modeGamesPlayed: p.modeGamesPlayed ?? p.gamesPlayed,
       tier: p.tier,
     };
   };
@@ -540,8 +550,14 @@ export function toRoomSnapshot(room: StoredRoom, now: number): RoomSnapshot {
   const eloStakes =
     mode === '1v1' && room.players.X && room.players.O
       ? getEloStakes(
-          { rating: room.players.X.elo, gamesPlayed: room.players.X.gamesPlayed },
-          { rating: room.players.O.elo, gamesPlayed: room.players.O.gamesPlayed },
+          {
+            rating: room.players.X.modeElo ?? room.players.X.elo,
+            gamesPlayed: room.players.X.modeGamesPlayed ?? room.players.X.gamesPlayed,
+          },
+          {
+            rating: room.players.O.modeElo ?? room.players.O.elo,
+            gamesPlayed: room.players.O.modeGamesPlayed ?? room.players.O.gamesPlayed,
+          },
         )
       : null;
 
@@ -889,6 +905,7 @@ export function joinStoredRoom(
       symbol,
       seat: openSeat,
       eloProfile: params.eloProfile,
+      timeControl: room.timeControl,
       now: params.now,
     });
     syncTeamRepresentatives(next);
@@ -941,6 +958,7 @@ export function joinStoredRoom(
     pseudo: params.pseudo,
     symbol: openSlot,
     eloProfile: params.eloProfile,
+    timeControl: room.timeControl,
     now: params.now,
   });
 
@@ -1453,14 +1471,24 @@ export function applyEloOutcomeToRoom(
   // résultat comme traité pour ne pas le recalculer à chaque requête.
   if (room.endReason === 'aborted') {
     const next = cloneRoom(room);
-    const unrated = (profile: EloProfile): EloMatchDelta => ({
-      before: profile.rating,
-      after: profile.rating,
-      delta: 0,
-      tier: getEloTier(profile.rating).label,
-      provisional: isProvisional(profile.gamesPlayed),
-      rated: false,
-    });
+    const unrated = (profile: EloProfile): EloMatchDelta => {
+      const modeRating = profile.modes?.[room.timeControl] ?? createDefaultModeRating();
+      return {
+        before: profile.rating,
+        after: profile.rating,
+        delta: 0,
+        tier: getEloTier(profile.rating).label,
+        provisional: isProvisional(profile.gamesPlayed),
+        rated: false,
+        mode: {
+          timeControl: room.timeControl,
+          before: modeRating.rating,
+          after: modeRating.rating,
+          delta: 0,
+          provisional: isProvisional(modeRating.gamesPlayed),
+        },
+      };
+    };
     next.eloResult = { X: unrated(profileX), O: unrated(profileO) };
     return { room: next, nextProfileX: profileX, nextProfileO: profileO, rated: false };
   }
@@ -1469,9 +1497,24 @@ export function applyEloOutcomeToRoom(
     room.matchWinner === 'X' ? 1 : room.matchWinner === 'O' ? 0 : 0.5;
   const outcomeO = (1 - outcomeX) as 1 | 0.5 | 0;
 
+  // Elo global (titre / palier)
   const update = calculateRatingUpdate(profileX, profileO, outcomeX);
-  const nextProfileX = applyOutcomeToProfile(profileX, update.nextA, outcomeX, now);
-  const nextProfileO = applyOutcomeToProfile(profileO, update.nextB, outcomeO, now);
+  // Elo de la cadence jouée
+  const tc = room.timeControl;
+  const modeX = profileX.modes?.[tc] ?? createDefaultModeRating();
+  const modeO = profileO.modes?.[tc] ?? createDefaultModeRating();
+  const modeUpdate = calculateRatingUpdate(modeX, modeO, outcomeX);
+  const nextModeX = applyOutcomeToModeRating(modeX, modeUpdate.nextA, outcomeX, now);
+  const nextModeO = applyOutcomeToModeRating(modeO, modeUpdate.nextB, outcomeO, now);
+
+  const nextProfileX: EloProfile = {
+    ...applyOutcomeToProfile(profileX, update.nextA, outcomeX, now),
+    modes: { ...profileX.modes, [tc]: nextModeX },
+  };
+  const nextProfileO: EloProfile = {
+    ...applyOutcomeToProfile(profileO, update.nextB, outcomeO, now),
+    modes: { ...profileO.modes, [tc]: nextModeO },
+  };
 
   const tierX = getEloTier(nextProfileX.rating).label;
   const tierO = getEloTier(nextProfileO.rating).label;
@@ -1481,6 +1524,8 @@ export function applyEloOutcomeToRoom(
     p.elo = profile.rating;
     p.provisional = isProvisional(profile.gamesPlayed);
     p.gamesPlayed = profile.gamesPlayed;
+    p.modeElo = profile.modes[tc].rating;
+    p.modeGamesPlayed = profile.modes[tc].gamesPlayed;
     p.tier = tier;
   };
   syncPlayer(next.players.X!, nextProfileX, tierX);
@@ -1494,6 +1539,13 @@ export function applyEloOutcomeToRoom(
       tier: tierX,
       provisional: isProvisional(nextProfileX.gamesPlayed),
       rated: true,
+      mode: {
+        timeControl: tc,
+        before: modeX.rating,
+        after: nextModeX.rating,
+        delta: nextModeX.rating - modeX.rating,
+        provisional: isProvisional(nextModeX.gamesPlayed),
+      },
     },
     O: {
       before: profileO.rating,
@@ -1502,6 +1554,13 @@ export function applyEloOutcomeToRoom(
       tier: tierO,
       provisional: isProvisional(nextProfileO.gamesPlayed),
       rated: true,
+      mode: {
+        timeControl: tc,
+        before: modeO.rating,
+        after: nextModeO.rating,
+        delta: nextModeO.rating - modeO.rating,
+        provisional: isProvisional(nextModeO.gamesPlayed),
+      },
     },
   };
 

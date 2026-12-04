@@ -88,6 +88,44 @@ const TOURNAMENT_CLEANUP_STALE_MS = 12 * 60 * 60 * 1000;
 const AUTH_SESSION_TTL_MS = 60 * 24 * 60 * 60 * 1000;
 
 let tournamentsTableReady: Promise<void> | null = null;
+let ratingSchemaReady: Promise<void> | null = null;
+
+/**
+ * Elo par cadence : colonne JSONB `elo_profiles.mode_ratings` et variation de
+ * la cadence dans `match_history`. Créées ici au premier appel (les migrations
+ * SQL ne sont pas appliquées automatiquement sur Vercel / Neon).
+ */
+async function ensureRatingSchema(): Promise<void> {
+  if (!ratingSchemaReady) {
+    ratingSchemaReady = (async () => {
+      const pool = getPool();
+      const existing = await pool.query(
+        `SELECT table_name, column_name FROM information_schema.columns
+         WHERE (table_name = 'elo_profiles' AND column_name = 'mode_ratings')
+            OR (table_name = 'match_history' AND column_name = 'mode_elo_after')`,
+      );
+      const has = (table: string) =>
+        (existing.rows as Record<string, unknown>[]).some((r) => r.table_name === table);
+      if (!has('elo_profiles')) {
+        await pool.query(
+          `ALTER TABLE elo_profiles ADD COLUMN IF NOT EXISTS mode_ratings JSONB NOT NULL DEFAULT '{}'::jsonb`,
+        );
+      }
+      if (!has('match_history')) {
+        await pool.query(
+          `ALTER TABLE match_history
+             ADD COLUMN IF NOT EXISTS mode_elo_before INTEGER,
+             ADD COLUMN IF NOT EXISTS mode_elo_after INTEGER,
+             ADD COLUMN IF NOT EXISTS mode_elo_delta INTEGER`,
+        );
+      }
+    })().catch((err) => {
+      ratingSchemaReady = null;
+      throw err;
+    });
+  }
+  return ratingSchemaReady;
+}
 let authEmailIndexReady: Promise<void> | null = null;
 
 async function ensureAuthEmailIndex(): Promise<void> {
@@ -514,7 +552,7 @@ async function mergeGuestProgressIntoNewAccount(
 
   const guestRes = await client.query(
     `SELECT rating, rd, volatility, games_played, wins, draws, losses,
-            peak_rating, streak, last_played_at
+            peak_rating, streak, last_played_at, mode_ratings
      FROM elo_profiles WHERE profile_key = $1`,
     [guestKey],
   );
@@ -648,7 +686,19 @@ function rowToEloProfile(row: Record<string, unknown> | undefined): EloProfile {
     peakRating: numOrUndefined(row.peak_rating),
     streak: numOrUndefined(row.streak),
     lastPlayedAt: numOrUndefined(row.last_played_at) ?? null,
+    modes: parseModeRatings(row.mode_ratings),
   });
+}
+
+function parseModeRatings(raw: unknown): EloProfile['modes'] | undefined {
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as EloProfile['modes'];
+    } catch {
+      return undefined;
+    }
+  }
+  return raw && typeof raw === 'object' ? (raw as EloProfile['modes']) : undefined;
 }
 
 async function loadEloProfile(
@@ -657,7 +707,7 @@ async function loadEloProfile(
 ): Promise<EloProfile> {
   const res = await client.query(
     `SELECT rating, rd, volatility, games_played, wins, draws, losses,
-            peak_rating, streak, last_played_at
+            peak_rating, streak, last_played_at, mode_ratings
      FROM elo_profiles
      WHERE profile_key = $1`,
     [profileKey],
@@ -675,8 +725,8 @@ async function saveEloProfile(
   await client.query(
     `INSERT INTO elo_profiles
        (profile_key, pseudo, rating, rd, volatility, games_played, wins, draws,
-        losses, peak_rating, streak, last_played_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        losses, peak_rating, streak, last_played_at, updated_at, mode_ratings)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
      ON CONFLICT (profile_key) DO UPDATE SET
        pseudo = EXCLUDED.pseudo,
        rating = EXCLUDED.rating,
@@ -689,7 +739,8 @@ async function saveEloProfile(
        peak_rating = EXCLUDED.peak_rating,
        streak = EXCLUDED.streak,
        last_played_at = EXCLUDED.last_played_at,
-       updated_at = EXCLUDED.updated_at`,
+       updated_at = EXCLUDED.updated_at,
+       mode_ratings = EXCLUDED.mode_ratings`,
     [
       profileKey,
       sanitizePseudo(pseudo),
@@ -704,6 +755,7 @@ async function saveEloProfile(
       profile.streak,
       profile.lastPlayedAt,
       now,
+      JSON.stringify(profile.modes),
     ],
   );
 }
@@ -735,8 +787,9 @@ async function recordMatchHistory(
     await client.query(
       `INSERT INTO match_history
          (room_code, profile_key, opponent_pseudo, opponent_elo, player_symbol,
-          result, end_reason, elo_before, elo_after, elo_delta, moves_count, time_control, played_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+          result, end_reason, elo_before, elo_after, elo_delta, moves_count, time_control, played_at,
+          mode_elo_before, mode_elo_after, mode_elo_delta)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
       [
         room.code,
         player.profileKey,
@@ -751,6 +804,9 @@ async function recordMatchHistory(
         movesCount,
         room.timeControl,
         now,
+        deltaInfo.mode?.before ?? null,
+        deltaInfo.mode?.after ?? null,
+        deltaInfo.mode?.delta ?? null,
       ],
     );
   }
@@ -854,6 +910,8 @@ export async function handleGameRequest(req: Request): Promise<Response> {
       return jsonResponse({ ok: true, serverNow: now });
     }
 
+    await ensureRatingSchema();
+
     const poolQuery = getPool() as unknown as Pick<PgClientLike, 'query'>;
 
     // GET /api/game/lobby — activité en direct (preuve sociale sur l'accueil)
@@ -893,6 +951,7 @@ export async function handleGameRequest(req: Request): Promise<Response> {
       const res = await getPool().query(
         `SELECT e.profile_key, COALESCE(u.username, e.pseudo) AS pseudo,
                 e.rating, e.rd, e.volatility, e.games_played, e.wins, e.last_played_at,
+                e.mode_ratings,
                 u.streak_current, u.streak_best, u.streak_last_date,
                 u.streak_total_days, u.streak_recent_dates
          FROM elo_profiles e
@@ -2207,10 +2266,17 @@ export async function handleGameRequest(req: Request): Promise<Response> {
              AND q.player_id <> $2
              AND q.profile_key <> $3
              AND q.last_seen_at >= $4
-           ORDER BY ABS(COALESCE(e.rating, 300) - $5) ASC, q.joined_at ASC
+           ORDER BY ABS(COALESCE((e.mode_ratings -> $1::text ->> 'rating')::int, 300) - $5) ASC,
+                    q.joined_at ASC
            LIMIT 1
            FOR UPDATE OF q SKIP LOCKED`,
-          [timeControl, body.playerId, profileKey, now - QUEUE_STALE_MS, selfProfile.rating],
+          [
+            timeControl,
+            body.playerId,
+            profileKey,
+            now - QUEUE_STALE_MS,
+            selfProfile.modes[timeControl as TimeControl].rating,
+          ],
         );
 
         if (opponentRes.rows.length > 0) {

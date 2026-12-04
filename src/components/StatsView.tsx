@@ -2,11 +2,13 @@ import { motion } from 'framer-motion';
 import {
   getEloTier,
   getNextEloTier,
+  INITIAL_ELO,
   isProvisional,
   kFactor,
   PROVISIONAL_GAMES,
   type EloProfile,
 } from '@shared/elo';
+import { useI18n } from '../i18n';
 import {
   TIME_CONTROL_LABELS,
   type AuthUser,
@@ -94,6 +96,7 @@ export function StatsView({
   onOpenDaily,
   onLogout,
 }: StatsViewProps) {
+  const { t } = useI18n();
   const profile = stats?.profile ?? playerElo.profile;
   const tier = stats?.tier ?? playerElo.tier;
   const provisional = stats?.provisional ?? isProvisional(profile.gamesPlayed);
@@ -120,7 +123,7 @@ export function StatsView({
 
   // Tier progress calculation
   const tierFloor = currentTierObj.min;
-  const tierCeiling = nextTier ? nextTier.min : 2200;
+  const tierCeiling = nextTier ? nextTier.min : 1400;
   const tierProgressPct = nextTier
     ? Math.max(
         4,
@@ -185,9 +188,12 @@ export function StatsView({
     }
     const total = wins + draws + losses;
     const winPct = total > 0 ? Math.round((wins / total) * 100) : null;
+    const modeRating = profile.modes?.[timeControl];
     return {
       timeControl,
       label: TIME_CONTROL_LABELS[timeControl],
+      modeElo: modeRating?.rating ?? INITIAL_ELO,
+      modeGames: modeRating?.gamesPlayed ?? 0,
       total,
       wins,
       draws,
@@ -747,6 +753,19 @@ export function StatsView({
                       title={item.label}
                     >
                       {item.label}
+                    </span>
+                    <span
+                      className="font-mono text-lg sm:text-xl font-bold tabular-nums leading-none"
+                      style={{ color: 'var(--text-primary)' }}
+                      title={`${t(`elo.mode.${item.timeControl}`)} · ${item.modeGames}`}
+                    >
+                      {item.modeElo}
+                      <span
+                        className="ms-1 font-sans text-[10px] font-semibold"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        Elo
+                      </span>
                     </span>
 
                     <div className="flex flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5">

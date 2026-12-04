@@ -27,11 +27,11 @@ function seededRng(seed: number): () => number {
 describe('botEngine — calibration & évolution adaptative', () => {
   it('calibre le niveau initial du bot selon le classement Elo du joueur', () => {
     expect(calibrateBotLevelFromElo(300)).toBe(1);
-    expect(calibrateBotLevelFromElo(500)).toBe(2);
-    expect(calibrateBotLevelFromElo(850)).toBe(4);
-    expect(calibrateBotLevelFromElo(1200)).toBe(6);
-    expect(calibrateBotLevelFromElo(1600)).toBe(8);
-    expect(calibrateBotLevelFromElo(2050)).toBe(10);
+    expect(calibrateBotLevelFromElo(400)).toBe(2);
+    expect(calibrateBotLevelFromElo(500)).toBe(4);
+    expect(calibrateBotLevelFromElo(650)).toBe(6);
+    expect(calibrateBotLevelFromElo(800)).toBe(8);
+    expect(calibrateBotLevelFromElo(1200)).toBe(10);
   });
 
   it('fait évoluer le bot au palier supérieur à chaque victoire du joueur', () => {

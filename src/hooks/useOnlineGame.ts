@@ -3,6 +3,7 @@ import {
   createDefaultEloProfile,
   getEloTier,
   type EloProfile,
+  normalizeEloProfile,
 } from '@shared/elo';
 import { applyMove, type Move, type Player } from '@shared/gameEngine';
 import {
@@ -208,7 +209,7 @@ export function useOnlineGame(
         authTokenRef.current,
       );
       if (res.ok && res.data) {
-        setPlayerElo(res.data);
+        setPlayerElo({ ...res.data, profile: normalizeEloProfile(res.data.profile) });
       }
     },
     [profileId],
@@ -226,9 +227,10 @@ export function useOnlineGame(
       );
       setStatsLoading(false);
       if (res.ok && res.data) {
-        setStats(res.data);
+        const profile = normalizeEloProfile(res.data.profile);
+        setStats({ ...res.data, profile });
         setPlayerElo({
-          profile: res.data.profile,
+          profile,
           tier: res.data.tier,
         });
       }

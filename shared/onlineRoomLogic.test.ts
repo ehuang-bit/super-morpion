@@ -26,6 +26,55 @@ import {
 } from './protocol.js';
 
 describe('onlineRoomLogic', () => {
+  it('Elo par cadence : le global et la cadence évoluent chacun avec leur propre K', () => {
+    const t0 = 5_000_000;
+    // X : vétéran en global (50 parties) mais nouveau en Blitz ; O : nouveau partout
+    const profX = {
+      ...createDefaultEloProfile(),
+      rating: 600,
+      gamesPlayed: 50,
+      peakRating: 600,
+    };
+    const profO = createDefaultEloProfile();
+    const room0 = createStoredRoom({
+      code: 'BLZ234',
+      playerId: 'a',
+      profileKey: 'prof:a',
+      pseudo: 'Alix',
+      timeControl: 'blitz',
+      eloProfile: profX,
+      now: t0,
+    });
+    // Dans le salon, on voit l'Elo Blitz (300) ; le palier vient du global (600)
+    expect(room0.players.X?.modeElo).toBe(300);
+    expect(room0.players.X?.elo).toBe(600);
+    expect(room0.players.X?.tier).toBe('Tacticien');
+    const joined = joinStoredRoom(room0, {
+      playerId: 'b',
+      profileKey: 'prof:b',
+      pseudo: 'Béa',
+      eloProfile: profO,
+      now: t0 + 10,
+    });
+    expect(joined.ok).toBe(true);
+    if (!joined.ok) return;
+    // Enjeux pré-match calculés sur l'Elo Blitz : 300 contre 300 → ±20
+    const snap = toRoomSnapshot(joined.room, t0 + 20);
+    expect(snap.eloStakes).toMatchObject({ winX: 20, lossX: -20 });
+
+    const ended = { ...joined.room, phase: 'finished' as const, matchWinner: 'X' as const, endReason: 'resign' as const };
+    const out = applyEloOutcomeToRoom(ended, profX, profO, t0 + 30);
+    expect(out.rated).toBe(true);
+    // Global : 600 (K=24) contre 300 (K=40), victoire attendue (85 %) → petits écarts
+    expect(out.room.eloResult?.X).toMatchObject({ before: 600, after: 604, delta: 4 });
+    expect(out.room.eloResult?.O).toMatchObject({ before: 300, after: 294, delta: -6 });
+    // Blitz : 300 contre 300, tous deux nouveaux → ±20
+    expect(out.room.eloResult?.X.mode).toMatchObject({ timeControl: 'blitz', delta: 20, after: 320 });
+    expect(out.room.eloResult?.O.mode).toMatchObject({ delta: -20, after: 280 });
+    expect(out.nextProfileX.modes.blitz.gamesPlayed).toBe(1);
+    expect(out.nextProfileX.gamesPlayed).toBe(51);
+  });
+
   it('gère création, jonction, reconnexion et validation autoritaire des coups', () => {
     const t0 = 1_000_000;
     const profX = createDefaultEloProfile();
@@ -241,6 +290,19 @@ describe('onlineRoomLogic', () => {
     expect(gain).toBe(20);
     expect(withElo.nextProfileO.rating).toBe(280);
     expect(withElo.nextProfileX.lastPlayedAt).toBe(t0 + 2000);
+    // Elo de la cadence (Classique) mis à jour, les autres cadences intactes
+    expect(withElo.nextProfileX.modes.unlimited).toMatchObject({ rating: 320, gamesPlayed: 1, wins: 1 });
+    expect(withElo.nextProfileO.modes.unlimited).toMatchObject({ rating: 280, gamesPlayed: 1, losses: 1 });
+    expect(withElo.nextProfileX.modes.blitz).toMatchObject({ rating: 300, gamesPlayed: 0 });
+    expect(withElo.nextProfileX.modes.rapid).toMatchObject({ rating: 300, gamesPlayed: 0 });
+    expect(withElo.room.eloResult?.X.mode).toEqual({
+      timeControl: 'unlimited',
+      before: 300,
+      after: 320,
+      delta: 20,
+      provisional: true,
+    });
+    expect(withElo.room.players.X?.modeElo).toBe(320);
     expect(withElo.room.eloResult?.X).toMatchObject({
       before: 300,
       after: 300 + gain,
