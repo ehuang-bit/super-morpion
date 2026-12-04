@@ -1,164 +1,145 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ESTABLISHED_GAMES,
   INITIAL_ELO,
-  INITIAL_RD,
+  K_ESTABLISHED,
+  K_INTERMEDIATE,
+  K_PROVISIONAL,
   MIN_ELO,
-  MIN_RD,
-  PROVISIONAL_RD,
-  RATING_PERIOD_MS,
+  PROVISIONAL_GAMES,
   applyOutcomeToProfile,
   calculateRatingUpdate,
   createDefaultEloProfile,
+  expectedScore,
   formatRating,
   getEloStakes,
   getEloTier,
   getNextEloTier,
-  glicko2Rate,
-  inflateDeviation,
   isProvisional,
+  kFactor,
   normalizeEloProfile,
   winProbability,
 } from './elo.js';
 
 const NOW = 1_800_000_000_000;
 
-describe('Glicko-2', () => {
-  it('reproduit l’exemple de référence de Glickman (τ = 0.5)', () => {
-    const next = glicko2Rate(
-      { rating: 1500, rd: 200, volatility: 0.06 },
-      [
-        { opponent: { rating: 1400, rd: 30, volatility: 0.06 }, score: 1 },
-        { opponent: { rating: 1550, rd: 100, volatility: 0.06 }, score: 0 },
-        { opponent: { rating: 1700, rd: 300, volatility: 0.06 }, score: 0 },
-      ],
-      0.5,
-    );
-    expect(next.rating).toBeCloseTo(1464.06, 1);
-    expect(next.rd).toBeCloseTo(151.52, 1);
-    expect(next.volatility).toBeCloseTo(0.05999, 4);
-  });
-
-  it('crée un profil initial à 300 (Novice) sans point d’interrogation à l’affichage', () => {
+describe('Elo', () => {
+  it('crée un profil initial à 300 (Novice)', () => {
     const profile = createDefaultEloProfile();
     expect(profile.rating).toBe(INITIAL_ELO);
     expect(profile.rating).toBe(300);
-    expect(profile.rd).toBe(INITIAL_RD);
-    expect(isProvisional(profile.rd)).toBe(true);
-    expect(formatRating(profile.rating, profile.rd)).toBe('300');
+    expect(profile.gamesPlayed).toBe(0);
+    expect(isProvisional(profile.gamesPlayed)).toBe(true);
     expect(getEloTier(profile.rating).label).toBe('Novice');
+    expect(formatRating(300.4)).toBe('300');
   });
 
-  it('fait beaucoup bouger un nouveau joueur, puis se stabilise', () => {
-    const first = calculateRatingUpdate(
-      { rating: 1200, rd: 350 },
-      { rating: 1200, rd: 350 },
-      1,
-      NOW,
-    );
-    // Deux débutants : grosse variation symétrique, déviation qui se resserre
-    expect(first.deltaA).toBeGreaterThan(100);
-    expect(first.deltaB).toBe(-first.deltaA);
-    expect(first.nextA.rd).toBeLessThan(350);
+  it('deux nouveaux joueurs à 300 : ±20, pas ±160', () => {
+    const win = calculateRatingUpdate({ rating: 300 }, { rating: 300 }, 1);
+    expect(win.deltaA).toBe(20);
+    expect(win.deltaB).toBe(-20);
+    expect(win.nextA.rating).toBe(320);
+    expect(win.nextB.rating).toBe(280);
+    expect(win.expectedA).toBeCloseTo(0.5, 6);
+
+    const draw = calculateRatingUpdate({ rating: 300 }, { rating: 300 }, 0.5);
+    expect(draw.deltaA).toBe(0);
+    expect(draw.deltaB).toBe(0);
+  });
+
+  it('K diminue avec l’expérience : 40 → 32 → 24', () => {
+    expect(kFactor(0)).toBe(K_PROVISIONAL);
+    expect(kFactor(PROVISIONAL_GAMES - 1)).toBe(40);
+    expect(kFactor(PROVISIONAL_GAMES)).toBe(K_INTERMEDIATE);
+    expect(kFactor(ESTABLISHED_GAMES - 1)).toBe(32);
+    expect(kFactor(ESTABLISHED_GAMES)).toBe(K_ESTABLISHED);
+    expect(kFactor(500)).toBe(24);
 
     const established = calculateRatingUpdate(
-      { rating: 1500, rd: 60, volatility: 0.06 },
-      { rating: 1500, rd: 60, volatility: 0.06 },
+      { rating: 600, gamesPlayed: 50 },
+      { rating: 600, gamesPlayed: 50 },
       1,
-      NOW,
     );
-    expect(established.deltaA).toBeGreaterThan(3);
-    expect(established.deltaA).toBeLessThan(12);
+    expect(established.deltaA).toBe(12);
+    expect(established.deltaB).toBe(-12);
   });
 
-  it('protège les joueurs établis contre les classements provisoires', () => {
-    const res = calculateRatingUpdate(
-      { rating: 1500, rd: 60 },
-      { rating: 1500, rd: 350 },
-      0,
-      NOW,
-    );
-    // Le joueur établi perd peu, le nouveau gagne beaucoup
-    expect(Math.abs(res.deltaA)).toBeLessThan(12);
-    expect(res.deltaB).toBeGreaterThan(80);
-  });
-
-  it('récompense les exploits et donne peu au favori', () => {
-    const upset = calculateRatingUpdate(
-      { rating: 1200, rd: 70 },
-      { rating: 1600, rd: 70 },
+  it('chaque joueur utilise son propre K', () => {
+    const r = calculateRatingUpdate(
+      { rating: 500, gamesPlayed: 0 },
+      { rating: 500, gamesPlayed: 100 },
       1,
-      NOW,
     );
-    expect(upset.expectedA).toBeLessThan(0.15);
-    expect(upset.deltaA).toBeGreaterThan(14);
-
-    const favorite = calculateRatingUpdate(
-      { rating: 1600, rd: 70 },
-      { rating: 1200, rd: 70 },
-      1,
-      NOW,
-    );
-    expect(favorite.deltaA).toBeGreaterThanOrEqual(0);
-    expect(favorite.deltaA).toBeLessThan(5);
+    expect(r.deltaA).toBe(20);
+    expect(r.deltaB).toBe(-12);
   });
 
-  it('donne des deltas asymétriques sur nul quand les niveaux diffèrent', () => {
-    const draw = calculateRatingUpdate(
-      { rating: 1200, rd: 80 },
-      { rating: 1400, rd: 80 },
-      0.5,
-      NOW,
-    );
-    expect(draw.deltaA).toBeGreaterThan(0);
-    expect(draw.deltaB).toBeLessThan(0);
+  it('battre un plus fort rapporte plus, battre un plus faible rapporte moins', () => {
+    const upset = calculateRatingUpdate({ rating: 300 }, { rating: 700 }, 1);
+    const expected = calculateRatingUpdate({ rating: 700 }, { rating: 300 }, 1);
+    // 400 points d'écart : le favori est attendu à 10 contre 1
+    expect(upset.expectedA).toBeCloseTo(1 / 11, 6);
+    expect(upset.deltaA).toBe(36);
+    expect(expected.deltaA).toBe(4);
+    expect(upset.deltaA + expected.deltaA).toBe(K_PROVISIONAL);
   });
 
-  it('fait remonter la déviation après une longue inactivité', () => {
-    const player = {
-      rating: 1500,
-      rd: 60,
-      volatility: 0.06,
-      lastPlayedAt: NOW - 60 * RATING_PERIOD_MS,
-    };
-    const inflated = inflateDeviation(player, NOW);
-    expect(inflated).toBeGreaterThan(60);
-    expect(inflated).toBeLessThan(PROVISIONAL_RD);
-    expect(inflateDeviation({ ...player, lastPlayedAt: NOW }, NOW)).toBe(60);
-  });
-
-  it('respecte le plancher, borne la déviation et expose les enjeux', () => {
-    const floored = calculateRatingUpdate(
-      { rating: 110, rd: 300 },
-      { rating: 1400, rd: 60 },
-      0,
-      NOW,
-    );
-    expect(floored.nextA.rating).toBeGreaterThanOrEqual(MIN_ELO);
-
-    let state = { rating: 1500, rd: 350, volatility: 0.06 };
-    for (let i = 0; i < 200; i++) {
-      const r = calculateRatingUpdate(state, { rating: 1500, rd: 50 }, 0.5, NOW);
-      state = r.nextA;
+  it('les variations restent bornées par K', () => {
+    for (const gap of [0, 50, 200, 800, 3000]) {
+      for (const outcome of [1, 0.5, 0] as const) {
+        const r = calculateRatingUpdate(
+          { rating: 1000 + gap },
+          { rating: 1000 },
+          outcome,
+        );
+        expect(Math.abs(r.deltaA)).toBeLessThanOrEqual(K_PROVISIONAL);
+        expect(Math.abs(r.deltaB)).toBeLessThanOrEqual(K_PROVISIONAL);
+      }
     }
-    expect(state.rd).toBeGreaterThanOrEqual(MIN_RD);
-    expect(isProvisional(state.rd)).toBe(false);
-
-    const stakes = getEloStakes({ rating: 1200, rd: 350 }, { rating: 1200, rd: 350 }, NOW);
-    expect(stakes.winProbX).toBe(50);
-    expect(stakes.winX).toBe(stakes.winO);
-    expect(stakes.lossX).toBe(stakes.lossO);
-    expect(stakes.drawX).toBe(0);
-    expect(stakes.winX).toBeGreaterThan(0);
-    expect(stakes.lossX).toBeLessThan(0);
   });
 
-  it('calcule une probabilité de victoire cohérente', () => {
-    expect(winProbability({ rating: 1500, rd: 60 }, { rating: 1500, rd: 60 }, NOW)).toBeCloseTo(0.5, 5);
-    expect(winProbability({ rating: 1800, rd: 60 }, { rating: 1400, rd: 60 }, NOW)).toBeGreaterThan(0.85);
-    // L'incertitude rapproche la probabilité de 50 %
-    const sure = winProbability({ rating: 1800, rd: 50 }, { rating: 1400, rd: 50 }, NOW);
-    const unsure = winProbability({ rating: 1800, rd: 350 }, { rating: 1400, rd: 350 }, NOW);
-    expect(unsure).toBeLessThan(sure);
+  it('ne descend jamais sous le plancher', () => {
+    const r = calculateRatingUpdate({ rating: MIN_ELO + 5 }, { rating: MIN_ELO + 5 }, 0);
+    expect(r.nextA.rating).toBe(MIN_ELO);
+    expect(r.deltaA).toBe(-5);
+    const atFloor = calculateRatingUpdate({ rating: MIN_ELO }, { rating: 400 }, 0);
+    expect(atFloor.nextA.rating).toBe(MIN_ELO);
+    expect(atFloor.deltaA).toBe(0);
+  });
+
+  it('probabilité de victoire symétrique', () => {
+    expect(expectedScore(300, 300)).toBeCloseTo(0.5, 6);
+    expect(winProbability({ rating: 500 }, { rating: 300 })).toBeCloseTo(
+      1 - winProbability({ rating: 300 }, { rating: 500 }),
+      9,
+    );
+    expect(winProbability({ rating: 700 }, { rating: 300 })).toBeCloseTo(10 / 11, 6);
+  });
+
+  it('calcule les enjeux pré-match des deux côtés', () => {
+    const stakes = getEloStakes({ rating: 300 }, { rating: 300 });
+    expect(stakes).toEqual({
+      winX: 20,
+      drawX: 0,
+      lossX: -20,
+      winO: 20,
+      drawO: 0,
+      lossO: -20,
+      winProbX: 50,
+    });
+
+    const uneven = getEloStakes({ rating: 500 }, { rating: 300 });
+    expect(uneven.winX).toBeLessThan(20);
+    expect(uneven.lossX).toBeLessThan(-20);
+    expect(uneven.winO).toBeGreaterThan(20);
+    expect(uneven.winProbX).toBe(76);
+  });
+
+  it('classement provisoire sous 10 parties', () => {
+    expect(isProvisional(0)).toBe(true);
+    expect(isProvisional(9)).toBe(true);
+    expect(isProvisional(10)).toBe(false);
+    expect(isProvisional(undefined)).toBe(true);
   });
 
   it('gère les paliers', () => {
@@ -176,30 +157,30 @@ describe('Glicko-2', () => {
 
   it('met à jour statistiques, séries et date de dernière partie', () => {
     let p = createDefaultEloProfile();
-    p = applyOutcomeToProfile(p, { rating: 1350, rd: 290, volatility: 0.06 }, 1, NOW);
-    p = applyOutcomeToProfile(p, { rating: 1420, rd: 250, volatility: 0.06 }, 1, NOW + 1);
+    p = applyOutcomeToProfile(p, { rating: 320 }, 1, NOW);
+    p = applyOutcomeToProfile(p, { rating: 338 }, 1, NOW + 1);
     expect(p).toMatchObject({
-      rating: 1420,
-      rd: 250,
+      rating: 338,
       gamesPlayed: 2,
       wins: 2,
-      peakRating: 1420,
+      peakRating: 338,
       streak: 2,
       lastPlayedAt: NOW + 1,
     });
-    p = applyOutcomeToProfile(p, { rating: 1380, rd: 230, volatility: 0.06 }, 0, NOW + 2);
+    p = applyOutcomeToProfile(p, { rating: 318 }, 0, NOW + 2);
     expect(p.streak).toBe(-1);
-    expect(p.peakRating).toBe(1420);
-    p = applyOutcomeToProfile(p, { rating: 1380, rd: 220, volatility: 0.06 }, 0.5, NOW + 3);
+    expect(p.peakRating).toBe(338);
+    p = applyOutcomeToProfile(p, { rating: 318 }, 0.5, NOW + 3);
     expect(p.streak).toBe(0);
     expect(p.draws).toBe(1);
   });
 
-  it('normalise un ancien profil sans champs Glicko', () => {
-    const legacy = normalizeEloProfile({ rating: 1310, gamesPlayed: 12 } as never);
-    expect(legacy.rating).toBe(1310);
-    expect(legacy.rd).toBe(INITIAL_RD);
+  it('normalise un ancien profil (y compris les champs Glicko hérités)', () => {
+    const legacy = normalizeEloProfile({ rating: 1310.6, gamesPlayed: 12 } as never);
+    expect(legacy.rating).toBe(1311);
+    expect(legacy.gamesPlayed).toBe(12);
     expect(legacy.lastPlayedAt).toBeNull();
-    expect(legacy.peakRating).toBe(1310);
+    expect(legacy.peakRating).toBe(1311);
+    expect(normalizeEloProfile({ rating: 20 }).rating).toBe(MIN_ELO);
   });
 });

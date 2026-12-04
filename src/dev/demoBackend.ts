@@ -649,7 +649,6 @@ function leaderboardPayload(now: number, isAuthed: boolean): LeaderboardPayload 
     {
       pseudo: state.humanPseudo,
       rating: me.rating,
-      rd: me.rd,
       gamesPlayed: me.gamesPlayed,
       wins: me.wins,
       isSelf: true,
@@ -661,7 +660,6 @@ function leaderboardPayload(now: number, isAuthed: boolean): LeaderboardPayload 
       rank: index + 1,
       pseudo: entry.pseudo,
       rating: Math.round(entry.rating),
-      rd: Math.round(entry.rd),
       provisional: false,
       gamesPlayed: entry.gamesPlayed,
       wins: entry.wins,
@@ -1137,11 +1135,10 @@ export const demoControls = {
       const profile = profileOf(HUMAN_PROFILE_KEY);
       const nextTier = getNextEloTier(profile.rating);
       if (nextTier) {
-        const boosted: EloProfile = { ...profile, rating: nextTier.min - 3, rd: 95 };
+        const boosted: EloProfile = { ...profile, rating: nextTier.min - 3 };
         state.profiles.set(HUMAN_PROFILE_KEY, boosted);
         const mine = next.players[humanSym]!;
         mine.elo = boosted.rating;
-        mine.rd = boosted.rd;
         mine.tier = getEloTier(boosted.rating).label;
       }
     }

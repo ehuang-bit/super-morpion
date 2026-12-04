@@ -18,7 +18,6 @@ import {
   createDefaultEloProfile,
   getEloTier,
   getNextEloTier,
-  inflateDeviation,
   isProvisional,
   normalizeEloProfile,
   type EloProfile,
@@ -535,10 +534,6 @@ async function mergeGuestProgressIntoNewAccount(
   return guestProfile;
 }
 
-/** Profil présenté au client : la déviation tient compte de l'inactivité. */
-function presentProfile(profile: EloProfile, now: number): EloProfile {
-  return { ...profile, rd: Math.round(inflateDeviation(profile, now)) };
-}
 
 async function resolveIdentity(
   req: Request,
@@ -910,14 +905,12 @@ export async function handleGameRequest(req: Request): Promise<Response> {
       const entries: LeaderboardEntry[] = (res.rows as Record<string, unknown>[]).map(
         (row, index) => {
           const profile = rowToEloProfile(row);
-          const rd = inflateDeviation(profile, now);
           const dailyStreak = presentAccountStreak(rowToStoredStreak(row), now).current;
           return {
             rank: index + 1,
             pseudo: String(row.pseudo),
             rating: profile.rating,
-            rd: Math.round(rd),
-            provisional: isProvisional(rd),
+            provisional: isProvisional(profile.gamesPlayed),
             gamesPlayed: profile.gamesPlayed,
             wins: profile.wins,
             tier: getEloTier(profile.rating).label,
@@ -1094,7 +1087,7 @@ export async function handleGameRequest(req: Request): Promise<Response> {
         data: {
           token: data.token,
           user: data.user,
-          profile: presentProfile(data.profile, now),
+          profile: data.profile,
           tier: getEloTier(data.profile.rating).label,
           isNew: data.isNew,
           mergedGuest: data.mergedGuest,
@@ -1308,7 +1301,7 @@ export async function handleGameRequest(req: Request): Promise<Response> {
         data: {
           token: result.token,
           user: result.user,
-          profile: presentProfile(result.profile, now),
+          profile: result.profile,
           tier: result.tier,
           isNew: result.isNew,
           mergedGuest: result.mergedGuest,
@@ -1404,7 +1397,7 @@ export async function handleGameRequest(req: Request): Promise<Response> {
         return {
           token,
           user,
-          profile: presentProfile(profile, now),
+          profile: profile,
           tier: getEloTier(profile.rating).label,
         };
       });
@@ -1423,7 +1416,7 @@ export async function handleGameRequest(req: Request): Promise<Response> {
         ok: true,
         data: {
           user,
-          profile: presentProfile(profile, now),
+          profile: profile,
           tier: getEloTier(profile.rating).label,
         },
       });
@@ -1472,7 +1465,7 @@ export async function handleGameRequest(req: Request): Promise<Response> {
       return jsonResponse({
         ok: true,
         data: {
-          profile: presentProfile(profile, now),
+          profile: profile,
           tier: getEloTier(profile.rating).label,
         },
       });
@@ -1554,10 +1547,9 @@ export async function handleGameRequest(req: Request): Promise<Response> {
           ? Math.round((below / (rankedPlayers - 1)) * 100)
           : null;
 
-      const shown = presentProfile(profile, now);
       const nextTierObj = getNextEloTier(profile.rating);
       const payload: PlayerStatsPayload = {
-        profile: shown,
+        profile,
         tier: getEloTier(profile.rating).label,
         nextTier: nextTierObj
           ? { label: nextTierObj.label, min: nextTierObj.min }
@@ -1568,7 +1560,7 @@ export async function handleGameRequest(req: Request): Promise<Response> {
             : 0,
         matches,
         eloHistory,
-        provisional: isProvisional(shown.rd),
+        provisional: isProvisional(profile.gamesPlayed),
         percentile,
         rankedPlayers,
         accountStreak: identity.user?.streak ?? null,

@@ -236,11 +236,10 @@ describe('onlineRoomLogic', () => {
 
     const withElo = applyEloOutcomeToRoom(resigned.room, profX, profO, t0 + 2000);
     expect(withElo.rated).toBe(true);
-    // Deux joueurs provisoires à 300 : grosse variation symétrique (Glicko-2)
+    // Deux nouveaux joueurs à 300 : K = 40, donc ±20 exactement
     const gain = withElo.nextProfileX.rating - 300;
-    expect(gain).toBeGreaterThan(100);
-    expect(withElo.nextProfileO.rating).toBe(Math.max(100, 300 - gain));
-    expect(withElo.nextProfileX.rd).toBeLessThan(350);
+    expect(gain).toBe(20);
+    expect(withElo.nextProfileO.rating).toBe(280);
     expect(withElo.nextProfileX.lastPlayedAt).toBe(t0 + 2000);
     expect(withElo.room.eloResult?.X).toMatchObject({
       before: 300,
@@ -249,7 +248,7 @@ describe('onlineRoomLogic', () => {
       rated: true,
       provisional: true,
     });
-    expect(withElo.room.players.X?.rd).toBeLessThan(350);
+    expect(withElo.room.players.X?.elo).toBe(320);
 
     const v1 = voteRematchStoredRoom(withElo.room, {
       playerId: 'p1',

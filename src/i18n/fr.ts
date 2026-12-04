@@ -186,7 +186,7 @@ export const FR = {
 
   // Leaderboard & Stats & Rules & Auth & End
   'lb.title': 'Classement général',
-  'lb.subtitle': 'Les meilleurs joueurs classés (Glicko-2).',
+  'lb.subtitle': 'Les meilleurs joueurs classés (Elo).',
   'lb.empty': 'Aucun joueur classé pour le moment.',
   'stats.title': 'Mes statistiques',
   'stats.history': 'Historique récent',

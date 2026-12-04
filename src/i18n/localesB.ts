@@ -178,7 +178,7 @@ export const HU: TranslationDict = {
   'bot.levelUp': 'Szintlépés! A bot a(z) {level}. szintre lépett.',
 
   'lb.title': 'Ranglista',
-  'lb.subtitle': 'A legjobb rangsorolt játékosok (Glicko-2).',
+  'lb.subtitle': 'A legjobb rangsorolt játékosok (Elo).',
   'lb.empty': 'Még nincsenek rangsorolt játékosok.',
   'stats.title': 'Statisztikáim',
   'stats.history': 'Legutóbbi meccsek',
@@ -414,7 +414,7 @@ export const AR: TranslationDict = {
   'bot.levelUp': 'مستوى جديد! ارتقى البوت إلى المستوى {level}.',
 
   'lb.title': 'الترتيب العام',
-  'lb.subtitle': 'أفضل اللاعبين المصنفين (Glicko-2).',
+  'lb.subtitle': 'أفضل اللاعبين المصنفين (Elo).',
   'lb.empty': 'لا يوجد لاعبون مصنفون حالياً.',
   'stats.title': 'إحصائياتي',
   'stats.history': 'السجل الأخير',
@@ -650,7 +650,7 @@ export const HI: TranslationDict = {
   'bot.levelUp': 'स्तर बढ़ा! बॉट अब स्तर {level} पर है।',
 
   'lb.title': 'लीडरबोर्ड',
-  'lb.subtitle': 'शीर्ष रैंक वाले खिलाड़ी (Glicko-2)।',
+  'lb.subtitle': 'शीर्ष रैंक वाले खिलाड़ी (Elo)।',
   'lb.empty': 'अभी कोई रैंक खिलाड़ी नहीं।',
   'stats.title': 'मेरे आँकड़े',
   'stats.history': 'हाल के मैच',
@@ -886,7 +886,7 @@ export const PL: TranslationDict = {
   'bot.levelUp': 'Awans! Bot przechodzi na poziom {level}.',
 
   'lb.title': 'Ranking ogólny',
-  'lb.subtitle': 'Najlepsi gracze rankingowi (Glicko-2).',
+  'lb.subtitle': 'Najlepsi gracze rankingowi (Elo).',
   'lb.empty': 'Brak graczy w rankingu.',
   'stats.title': 'Moje statystyki',
   'stats.history': 'Ostatnie partie',
@@ -1122,7 +1122,7 @@ export const PT: TranslationDict = {
   'bot.levelUp': 'Nível acima! O bot subiu para o nível {level}.',
 
   'lb.title': 'Classificação geral',
-  'lb.subtitle': 'Melhores jogadores classificados (Glicko-2).',
+  'lb.subtitle': 'Melhores jogadores classificados (Elo).',
   'lb.empty': 'Ainda sem jogadores classificados.',
   'stats.title': 'Minhas estatísticas',
   'stats.history': 'Histórico recente',

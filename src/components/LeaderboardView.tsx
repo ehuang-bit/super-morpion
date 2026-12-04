@@ -179,7 +179,6 @@ export function LeaderboardView({
                   <span
                     className="shrink-0 font-mono text-base font-bold tabular-nums"
                     style={{ color: 'var(--text-primary)' }}
-                    title={`Déviation ±${entry.rd}`}
                   >
                     <AnimatedNumber
                       value={entry.rating}

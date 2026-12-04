@@ -178,7 +178,7 @@ export const EN: TranslationDict = {
   'bot.levelUp': 'Level up! The bot advances to level {level}.',
 
   'lb.title': 'Leaderboard',
-  'lb.subtitle': 'Top ranked players (Glicko-2).',
+  'lb.subtitle': 'Top ranked players (Elo).',
   'lb.empty': 'No ranked players yet.',
   'stats.title': 'My Statistics',
   'stats.history': 'Recent history',
@@ -414,7 +414,7 @@ export const ZH: TranslationDict = {
   'bot.levelUp': '升级！人机已进化至第 {level} 级。',
 
   'lb.title': '总排行榜',
-  'lb.subtitle': '顶尖排名玩家 (Glicko-2)。',
+  'lb.subtitle': '顶尖排名玩家 (Elo)。',
   'lb.empty': '暂无上榜玩家。',
   'stats.title': '个人数据',
   'stats.history': '近期战绩',
@@ -650,7 +650,7 @@ export const DE: TranslationDict = {
   'bot.levelUp': 'Aufstieg! Der Bot erreicht Stufe {level}.',
 
   'lb.title': 'Rangliste',
-  'lb.subtitle': 'Die besten gewerteten Spieler (Glicko-2).',
+  'lb.subtitle': 'Die besten gewerteten Spieler (Elo).',
   'lb.empty': 'Noch keine gewerteten Spieler.',
   'stats.title': 'Meine Statistiken',
   'stats.history': 'Letzte Partien',
@@ -886,7 +886,7 @@ export const ES: TranslationDict = {
   'bot.levelUp': '¡Nivel superior! El bot sube al nivel {level}.',
 
   'lb.title': 'Clasificación general',
-  'lb.subtitle': 'Mejores jugadores clasificados (Glicko-2).',
+  'lb.subtitle': 'Mejores jugadores clasificados (Elo).',
   'lb.empty': 'Aún no hay jugadores clasificados.',
   'stats.title': 'Mis estadísticas',
   'stats.history': 'Historial reciente',
@@ -1122,7 +1122,7 @@ export const IT: TranslationDict = {
   'bot.levelUp': 'Livello successivo! Il bot sale al livello {level}.',
 
   'lb.title': 'Classifica generale',
-  'lb.subtitle': 'I migliori giocatori classificati (Glicko-2).',
+  'lb.subtitle': 'I migliori giocatori classificati (Elo).',
   'lb.empty': 'Nessun giocatore in classifica al momento.',
   'stats.title': 'Le mie statistiche',
   'stats.history': 'Cronologia recente',

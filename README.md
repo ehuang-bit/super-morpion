@@ -16,8 +16,9 @@ Application web **Super Morpion (Ultimate Tic-Tac-Toe)** 1v1 compétitive en lig
   - **Duel privé** par code à 6 caractères ou lien d’invitation (`/room/ABCDEF`), avec partage natif (WhatsApp, SMS…).
   - **Coups instantanés** : le coup est validé localement par le même moteur que le serveur et affiché tout de suite, puis confirmé par le serveur.
   - Pendule serveur autoritaire, présence, revanche avec inversion des rôles, onglet « À toi de jouer ».
-- **Classement Glicko-2 (comme Lichess)** :
-  - Classement + **déviation** (incertitude) + **volatilité** : les premières parties font beaucoup bouger le classement (affiché « 1350? » tant qu’il est provisoire), puis il se stabilise ; la déviation remonte doucement en cas d’inactivité.
+- **Classement Elo** (formule FIDE, départ à 300, plancher 100) :
+  - Gain/perte = K × (résultat − résultat attendu). Entre deux joueurs de même niveau : **±20** pendant les 10 premières parties (K = 40), **±16** jusqu’à 30 parties (K = 32), puis **±12** (K = 24).
+  - Battre un joueur mieux classé rapporte plus ; 400 points d’écart = favori attendu à 10 contre 1.
   - **Partie annulée** si un joueur n’a pas encore joué son premier coup (abandon, temps, départ) : aucun effet sur le classement.
   - Impossible de jouer contre soi-même (même compte / même profil invité).
   - **Classement général** des comptes (3 parties minimum), percentile dans *Mes statistiques*.
@@ -58,7 +59,7 @@ Pour la refaire sur un autre projet :
 ## Architecture technique
 
 - `shared/gameEngine.ts` : moteur pur des règles (81 cases, renvoi, coup libre, victoire locale/globale).
-- `shared/elo.ts` : Glicko-2 (validé sur l’exemple de référence de Glickman), enjeux pré-match, paliers.
+- `shared/elo.ts` : Elo à facteur K dégressif (réglages en tête de fichier), enjeux pré-match, paliers.
 - `shared/onlineRoomLogic.ts` : transitions des salons (coups, pendules, abandon, annulation, revanche).
 - `netlify/functions/game.mts` : API serverless `/api/game/*` sur **Netlify Database (Postgres)** : salons, matchmaking, comptes, OAuth, classement général, activité en direct.
 - `netlify/database/migrations/` : migrations SQL appliquées au déploiement.

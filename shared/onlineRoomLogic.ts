@@ -1,11 +1,8 @@
 import {
-  INITIAL_RD,
-  INITIAL_VOLATILITY,
   applyOutcomeToProfile,
   calculateRatingUpdate,
   getEloStakes,
   getEloTier,
-  inflateDeviation,
   isProvisional,
   type EloMatchDelta,
   type EloProfile,
@@ -56,7 +53,6 @@ const ALL_SEATS: readonly TeamSeat[] = ['A', 'B', 'C', 'D'];
 export interface StoredPlayer extends RoomPlayer {
   profileKey: string;
   lastSeenAt: number;
-  volatility?: number;
 }
 
 export interface StoredSpectator {
@@ -349,7 +345,6 @@ function buildStoredPlayer(params: {
   eloProfile: EloProfile;
   now: number;
 }): StoredPlayer {
-  const rd = inflateDeviation(params.eloProfile, params.now);
   return {
     id: params.playerId,
     pseudo: sanitizePseudo(params.pseudo),
@@ -358,9 +353,7 @@ function buildStoredPlayer(params: {
     connected: true,
     score: 0,
     elo: params.eloProfile.rating,
-    rd,
-    provisional: isProvisional(rd),
-    volatility: params.eloProfile.volatility,
+    provisional: isProvisional(params.eloProfile.gamesPlayed),
     gamesPlayed: params.eloProfile.gamesPlayed,
     tier: getEloTier(params.eloProfile.rating).label,
     profileKey: params.profileKey,
@@ -529,7 +522,6 @@ export function toRoomSnapshot(room: StoredRoom, now: number): RoomSnapshot {
   const mode = getRoomMode(room);
   const toPublicPlayer = (p: StoredPlayer | null): RoomPlayer | null => {
     if (!p) return null;
-    const rd = typeof p.rd === 'number' ? p.rd : INITIAL_RD;
     return {
       id: p.id,
       pseudo: p.pseudo,
@@ -538,8 +530,7 @@ export function toRoomSnapshot(room: StoredRoom, now: number): RoomSnapshot {
       connected: now - p.lastSeenAt < PRESENCE_ONLINE_MS,
       score: p.score,
       elo: p.elo,
-      rd: Math.round(rd),
-      provisional: isProvisional(rd),
+      provisional: isProvisional(p.gamesPlayed),
       gamesPlayed: p.gamesPlayed,
       tier: p.tier,
     };
@@ -549,17 +540,8 @@ export function toRoomSnapshot(room: StoredRoom, now: number): RoomSnapshot {
   const eloStakes =
     mode === '1v1' && room.players.X && room.players.O
       ? getEloStakes(
-          {
-            rating: room.players.X.elo,
-            rd: room.players.X.rd ?? INITIAL_RD,
-            volatility: room.players.X.volatility ?? INITIAL_VOLATILITY,
-          },
-          {
-            rating: room.players.O.elo,
-            rd: room.players.O.rd ?? INITIAL_RD,
-            volatility: room.players.O.volatility ?? INITIAL_VOLATILITY,
-          },
-          now,
+          { rating: room.players.X.elo, gamesPlayed: room.players.X.gamesPlayed },
+          { rating: room.players.O.elo, gamesPlayed: room.players.O.gamesPlayed },
         )
       : null;
 
@@ -1458,7 +1440,7 @@ export function applyEloOutcomeToRoom(
   nextProfileO: EloProfile;
   rated: boolean;
 } {
-  // Les matchs 2v2 sont amicaux (non classés Glicko-2)
+  // Les matchs 2v2 sont amicaux (non classés)
   if (getRoomMode(room) === '2v2') {
     return { room, nextProfileX: profileX, nextProfileO: profileO, rated: false };
   }
@@ -1476,8 +1458,7 @@ export function applyEloOutcomeToRoom(
       after: profile.rating,
       delta: 0,
       tier: getEloTier(profile.rating).label,
-      rd: Math.round(profile.rd),
-      provisional: isProvisional(profile.rd),
+      provisional: isProvisional(profile.gamesPlayed),
       rated: false,
     });
     next.eloResult = { X: unrated(profileX), O: unrated(profileO) };
@@ -1488,7 +1469,7 @@ export function applyEloOutcomeToRoom(
     room.matchWinner === 'X' ? 1 : room.matchWinner === 'O' ? 0 : 0.5;
   const outcomeO = (1 - outcomeX) as 1 | 0.5 | 0;
 
-  const update = calculateRatingUpdate(profileX, profileO, outcomeX, now);
+  const update = calculateRatingUpdate(profileX, profileO, outcomeX);
   const nextProfileX = applyOutcomeToProfile(profileX, update.nextA, outcomeX, now);
   const nextProfileO = applyOutcomeToProfile(profileO, update.nextB, outcomeO, now);
 
@@ -1498,9 +1479,7 @@ export function applyEloOutcomeToRoom(
   const next = cloneRoom(room);
   const syncPlayer = (p: StoredPlayer, profile: EloProfile, tier: string) => {
     p.elo = profile.rating;
-    p.rd = profile.rd;
-    p.provisional = isProvisional(profile.rd);
-    p.volatility = profile.volatility;
+    p.provisional = isProvisional(profile.gamesPlayed);
     p.gamesPlayed = profile.gamesPlayed;
     p.tier = tier;
   };
@@ -1513,8 +1492,7 @@ export function applyEloOutcomeToRoom(
       after: nextProfileX.rating,
       delta: nextProfileX.rating - profileX.rating,
       tier: tierX,
-      rd: Math.round(nextProfileX.rd),
-      provisional: isProvisional(nextProfileX.rd),
+      provisional: isProvisional(nextProfileX.gamesPlayed),
       rated: true,
     },
     O: {
@@ -1522,8 +1500,7 @@ export function applyEloOutcomeToRoom(
       after: nextProfileO.rating,
       delta: nextProfileO.rating - profileO.rating,
       tier: tierO,
-      rd: Math.round(nextProfileO.rd),
-      provisional: isProvisional(nextProfileO.rd),
+      provisional: isProvisional(nextProfileO.gamesPlayed),
       rated: true,
     },
   };

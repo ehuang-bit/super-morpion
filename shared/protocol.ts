@@ -108,8 +108,7 @@ export interface RoomPlayer {
   connected: boolean;
   score: number;
   elo: number;
-  /** Déviation Glicko du joueur. */
-  rd: number;
+  /** Moins de 10 parties classées. */
   provisional: boolean;
   gamesPlayed: number;
   tier: string;
@@ -322,7 +321,6 @@ export interface LeaderboardEntry {
   rank: number;
   pseudo: string;
   rating: number;
-  rd: number;
   provisional: boolean;
   gamesPlayed: number;
   wins: number;

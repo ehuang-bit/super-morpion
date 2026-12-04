@@ -347,7 +347,7 @@ export function PlayWorkspace({
 
   const normalizedJoin = normalizeRoomCode(joinCode);
   const hasSandboxMoves = sandboxState.moveHistory.length > 0;
-  const ratingLabel = formatRating(playerElo.profile.rating, playerElo.profile.rd);
+  const ratingLabel = formatRating(playerElo.profile.rating);
   const waitingInQueue = lobby ? lobby.queue[timeControl] : 0;
   const canLaunch = connected && !isBusy;
   const showLaunchConsole = !waitingSnapshot && !routeRoomCode;
